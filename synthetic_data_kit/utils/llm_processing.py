@@ -26,17 +26,24 @@ def parse_qa_pairs(text: str) -> List[Dict[str, str]]:
             
             # Try to clean up the JSON to fix common issues
             cleaned_text = re.sub(r'(\n\s*|\r\s*)', ' ', json_text)  # Remove newlines and extra spaces
-            cleaned_text = re.sub(r',(\s*\}|\s*\])', r'\1', cleaned_text)  # Remove trailing commas
+            # Preserve quoted strings, including escaped quotes and backslashes.
+            cleaned_text = re.sub(
+                r'"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])',
+                lambda match: match.group() if match.group().startswith('"') else '',
+                cleaned_text,
+            )
             
-            try:
-                pairs = json.loads(cleaned_text)
-                if verbose:
-                    print(f"Successfully parsed {len(pairs)} QA pairs")
-                return pairs
-            except json.JSONDecodeError as e:
-                if verbose:
-                    print(f"Direct JSON parsing failed: {e}")
-                    print(f"Attempted to parse: {cleaned_text[:200]}...")
+            # Preserve valid JSON as-is; only use the cleaned copy as a fallback.
+            for attempt in (json_text, cleaned_text):
+                try:
+                    pairs = json.loads(attempt)
+                    if verbose:
+                        print(f"Successfully parsed {len(pairs)} QA pairs")
+                    return pairs
+                except json.JSONDecodeError as e:
+                    if verbose:
+                        print(f"Direct JSON parsing failed: {e}")
+                        print(f"Attempted to parse: {attempt[:200]}...")
     except Exception as e:
         if verbose:
             print(f"Error during JSON extraction: {e}")
