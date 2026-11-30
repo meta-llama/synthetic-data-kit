@@ -26,10 +26,14 @@ def parse_qa_pairs(text: str) -> List[Dict[str, str]]:
             
             # Try to clean up the JSON to fix common issues
             cleaned_text = re.sub(r'(\n\s*|\r\s*)', ' ', json_text)  # Remove newlines and extra spaces
-            cleaned_text = re.sub(r',(\s*\}|\s*\])', r'\1', cleaned_text)  # Remove trailing commas
+            # Preserve quoted strings, including escaped quotes and backslashes.
+            cleaned_text = re.sub(
+                r'"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])',
+                lambda match: match.group() if match.group().startswith('"') else '',
+                cleaned_text,
+            )
             
-            # Parse the text as it is first: the trailing-comma regex above also matches inside string values
-            # (for example "[1, 2, 3,]"), so the cleaned copy is only a fallback for output that is not valid JSON.
+            # Preserve valid JSON as-is; only use the cleaned copy as a fallback.
             for attempt in (json_text, cleaned_text):
                 try:
                     pairs = json.loads(attempt)

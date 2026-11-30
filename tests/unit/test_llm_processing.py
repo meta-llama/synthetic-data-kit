@@ -102,3 +102,12 @@ def test_parse_qa_pairs_still_removes_real_trailing_commas():
     text = '[{"question": "Q?", "answer": "A.",},]'
 
     assert llm_processing.parse_qa_pairs(text) == [{"question": "Q?", "answer": "A."}]
+
+
+@pytest.mark.unit
+def test_parse_qa_pairs_repairs_trailing_commas_without_changing_strings():
+    text = r'[{"question":"Is [1, 2, 3,] valid?", "answer":"Use [, ] and \\\"[, ]\\\"."},]'
+    assert llm_processing.parse_qa_pairs(text) == [{
+        "question": "Is [1, 2, 3,] valid?",
+        "answer": 'Use [, ] and \\"[, ]\\".',
+    }]
