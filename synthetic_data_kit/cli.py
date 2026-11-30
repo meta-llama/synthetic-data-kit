@@ -13,8 +13,15 @@ import requests
 from rich.console import Console
 from rich.table import Table
 
-from synthetic_data_kit.utils.config import load_config, get_vllm_config, get_openai_config, get_llm_provider, get_path_config
-from synthetic_data_kit.core.context import AppContext
+from synthetic_data_kit.utils.config import (
+    DEFAULT_CONFIG_PATH,
+    get_llm_provider,
+    get_openai_config,
+    get_path_config,
+    get_vllm_config,
+    load_config,
+)
+from synthetic_data_kit.core.context import AppContext, data_directories
 from synthetic_data_kit.server.app import run_server
 
 # Initialize Typer app
@@ -26,11 +33,12 @@ app = typer.Typer(
 console = Console()
 
 # Create app context
-ctx = AppContext()
+ctx = AppContext(create_data_dirs=False)
 
 # Define global options
 @app.callback()
 def callback(
+    command_context: typer.Context,
     config: Optional[Path] = typer.Option(
         None, "--config", "-c", help="Path to configuration file"
     ),
@@ -38,9 +46,10 @@ def callback(
     """
     Global options for the Synthetic Data Kit CLI
     """
-    if config:
-        ctx.config_path = config
+    ctx.config_path = config or DEFAULT_CONFIG_PATH
     ctx.config = load_config(ctx.config_path)
+    if command_context.invoked_subcommand not in (None, "system-check"):
+        ctx._ensure_data_dirs(ctx.config)
 
 
 @app.command("system-check")
@@ -50,11 +59,20 @@ def system_check(
     ),
     provider: Optional[str] = typer.Option(
         None, "--provider", help="Provider to check ('vllm' or 'api-endpoint')"
-    )
+    ),
+    config: Optional[Path] = typer.Option(
+        None, "--config", "-c", help="Path to configuration file for this check"
+    ),
 ):
     """
-    Check if the selected LLM provider's server is running.
+    Check pipeline paths and whether the selected LLM provider is running.
     """
+    configuration = load_config(config) if config is not None else ctx.config
+    console.print("Data directory check:", style="bold blue")
+    for name, path in data_directories(configuration).items():
+        state = "present" if Path(path).is_dir() else "missing"
+        console.print(f"{name}: {path} ({state})")
+
     # Check for API_ENDPOINT_KEY directly from environment
     console.print("Environment variable check:", style="bold blue")
     llama_key = os.environ.get('API_ENDPOINT_KEY')
@@ -70,11 +88,11 @@ def system_check(
     #    console.print(f"  {var}")
     #console.print("")
     # Get provider from args or config
-    selected_provider = provider or get_llm_provider(ctx.config)
+    selected_provider = provider or get_llm_provider(configuration)
     
     if selected_provider == "api-endpoint":
         # Get API endpoint config
-        api_endpoint_config = get_openai_config(ctx.config)
+        api_endpoint_config = get_openai_config(configuration)
         api_base = api_base or api_endpoint_config.get("api_base")
         
         # Check for environment variables
@@ -137,7 +155,7 @@ def system_check(
     else:
         # Default to vLLM
         # Get vLLM server details
-        vllm_config = get_vllm_config(ctx.config)
+        vllm_config = get_vllm_config(configuration)
         api_base = api_base or vllm_config.get("api_base")
         model = vllm_config.get("model")
         port = vllm_config.get("port", 8000)
