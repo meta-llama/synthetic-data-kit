@@ -2,6 +2,8 @@
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 from unittest.mock import MagicMock, patch
 
@@ -47,6 +49,54 @@ def test_system_check_command_api_endpoint(patch_config, test_env):
         # Just check exit code, not specific message since it varies
         assert result.exit_code == 0
         mock_openai.assert_called_once()
+
+
+@pytest.mark.functional
+def test_importing_cli_does_not_create_data_directories(tmp_path):
+    subprocess.run(
+        [sys.executable, "-c", "import synthetic_data_kit.cli"],
+        cwd=tmp_path,
+        check=True,
+    )
+
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.functional
+@pytest.mark.parametrize("config_position", ["global", "subcommand"])
+def test_system_check_reports_configured_paths_without_creating_them(
+    config_position, tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    config = tmp_path / "custom.yaml"
+    config.write_text(
+        "llm:\n"
+        "  provider: vllm\n"
+        "vllm:\n"
+        "  api_base: http://mock.invalid/v1\n"
+        "paths:\n"
+        "  input: custom/input\n"
+        "  output:\n"
+        "    parsed: custom/parsed\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "custom" / "input").mkdir(parents=True)
+    options = ["-c", str(config)]
+    args = (
+        [*options, "system-check"] if config_position == "global" else ["system-check", *options]
+    )
+
+    with patch("requests.get") as get:
+        get.return_value.status_code = 200
+        get.return_value.json.return_value = []
+        result = CliRunner().invoke(app, args)
+
+    assert result.exit_code == 0, result.output
+    assert "input: custom/input (present)" in result.output
+    assert "parsed: custom/parsed (missing)" in result.output
+    assert not (tmp_path / "data").exists()
+    assert not (tmp_path / "custom" / "parsed").exists()
+    get.assert_called_once_with("http://mock.invalid/v1/models", timeout=2)
 
 
 @pytest.mark.functional

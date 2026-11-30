@@ -85,8 +85,9 @@ vllm serve meta-llama/Llama-3.3-70B-Instruct --port 8000
 The flow follows 4 simple steps: `ingest`, `create`, `curate`, `save-as`. You can process individual files or entire directories. All data is now stored in Lance format by default.
 
 ```bash
-# Check if your backend is running
+# Check the backend and data directories without creating directories
 synthetic-data-kit system-check
+# For a custom configuration, use synthetic-data-kit system-check --config config.yaml
 
 # SINGLE FILE PROCESSING (Original approach)
 # Parse a document to a Lance dataset
