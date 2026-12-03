@@ -1,6 +1,7 @@
 """Functional tests for preview mode across all CLI commands."""
 
 import os
+import shutil
 import tempfile
 import json
 from unittest.mock import patch
@@ -186,23 +187,95 @@ def test_preview_mode_empty_directory(patch_config):
 
 
 @pytest.mark.functional
-def test_preview_mode_single_file_warning(patch_config):
-    """Test that preview mode shows warning for single files."""
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
-        f.write("Test content")
-        temp_file = f.name
-        
+def test_ingest_preview_single_file_does_not_process(patch_config):
+    """Preview mode on a single file shows what would happen and writes nothing."""
+    from synthetic_data_kit.cli import app
+    from typer.testing import CliRunner
+
+    temp_dir = tempfile.mkdtemp()
     try:
-        # Test preview mode with single file
-        from synthetic_data_kit.cli import app
-        from typer.testing import CliRunner
-        
-        runner = CliRunner()
-        result = runner.invoke(app, ['ingest', temp_file, '--preview'])
-        
-        # Should show warning that preview is only for directories
+        input_file = os.path.join(temp_dir, "doc.txt")
+        with open(input_file, "w") as f:
+            f.write("Test content")
+        output_dir = os.path.join(temp_dir, "out")
+
+        with patch("synthetic_data_kit.core.ingest.process_file") as mock_process:
+            runner = CliRunner()
+            result = runner.invoke(
+                app, ["ingest", input_file, "--preview", "--output-dir", output_dir]
+            )
+
         assert result.exit_code == 0
-        assert "Preview mode is only available for directories" in result.stdout
-        
+        mock_process.assert_not_called()
+        assert not os.path.exists(output_dir)
+        assert "Preview:" in result.stdout
+        assert "doc.txt" in result.stdout
+        assert "To process this file, run:" in result.stdout
+        assert "Processing single file" not in result.stdout
     finally:
-        os.unlink(temp_file)
+        shutil.rmtree(temp_dir)
+
+
+@pytest.mark.functional
+def test_ingest_preview_single_file_writes_no_dataset(patch_config):
+    """Without mocks, preview mode on a single file must not create a .lance dataset."""
+    from synthetic_data_kit.cli import app
+    from typer.testing import CliRunner
+
+    temp_dir = tempfile.mkdtemp()
+    try:
+        input_file = os.path.join(temp_dir, "doc.txt")
+        with open(input_file, "w") as f:
+            f.write("Test content")
+        output_dir = os.path.join(temp_dir, "out")
+
+        runner = CliRunner()
+        result = runner.invoke(
+            app, ["ingest", input_file, "--preview", "--output-dir", output_dir]
+        )
+
+        assert result.exit_code == 0
+        assert not os.path.exists(os.path.join(output_dir, "doc.lance"))
+        assert not os.path.exists(output_dir)
+    finally:
+        shutil.rmtree(temp_dir)
+
+
+@pytest.mark.functional
+def test_ingest_preview_single_file_missing(patch_config):
+    """Preview mode reports a missing file instead of processing it."""
+    from synthetic_data_kit.cli import app
+    from typer.testing import CliRunner
+
+    temp_dir = tempfile.mkdtemp()
+    try:
+        missing = os.path.join(temp_dir, "missing.txt")
+        with patch("synthetic_data_kit.core.ingest.process_file") as mock_process:
+            runner = CliRunner()
+            result = runner.invoke(app, ["ingest", missing, "--preview"])
+
+        mock_process.assert_not_called()
+        assert "File not found" in result.stdout
+    finally:
+        shutil.rmtree(temp_dir)
+
+
+@pytest.mark.functional
+def test_ingest_preview_single_file_unsupported_extension(patch_config):
+    """Preview mode reports an unsupported extension instead of processing it."""
+    from synthetic_data_kit.cli import app
+    from typer.testing import CliRunner
+
+    temp_dir = tempfile.mkdtemp()
+    try:
+        input_file = os.path.join(temp_dir, "data.xyz")
+        with open(input_file, "w") as f:
+            f.write("Test content")
+        with patch("synthetic_data_kit.core.ingest.process_file") as mock_process:
+            runner = CliRunner()
+            result = runner.invoke(app, ["ingest", input_file, "--preview"])
+
+        mock_process.assert_not_called()
+        assert "Unsupported file extension" in result.stdout
+    finally:
+        shutil.rmtree(temp_dir)

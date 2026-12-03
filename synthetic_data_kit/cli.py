@@ -254,10 +254,35 @@ def ingest(
                 console.print("✅ All files processed successfully!", style="green")
                 return 0
         else:
-            # Process single file (existing logic)
+            # Preview mode - show what would be processed without writing anything
             if preview:
-                console.print("Preview mode is only available for directories. Processing single file...", style="yellow")
-            
+                from synthetic_data_kit.utils.directory_processor import INGEST_EXTENSIONS
+
+                console.print(f"Preview: checking [bold]{input}[/bold]", style="blue")
+
+                if not input.startswith(("http://", "https://")):
+                    if not os.path.exists(input):
+                        console.print(f"❌ File not found: {input}", style="red")
+                        return 1
+                    ext = os.path.splitext(input)[1].lower()
+                    if ext not in INGEST_EXTENSIONS:
+                        console.print(f"❌ Unsupported file extension: {ext}", style="red")
+                        console.print(f"   Supported extensions: {', '.join(INGEST_EXTENSIONS)}", style="yellow")
+                        return 1
+
+                console.print(f"\n📄 File that would be processed: {input}")
+                console.print(f"📁 Output directory: {output_dir}")
+
+                command = f"synthetic-data-kit ingest {input} --output-dir {output_dir}"
+                if name is not None:
+                    command += f" --name {name}"
+                if multimodal:
+                    command += " --multimodal"
+                console.print("\n💡 To process this file, run:")
+                console.print(f"   {command}", style="bold blue")
+                return 0
+
+            # Process single file (existing logic)
             with console.status(f"Processing {input}..."):
                 output_path = process_file(
                     input,
