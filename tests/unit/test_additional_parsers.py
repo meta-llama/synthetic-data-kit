@@ -233,6 +233,55 @@ class TestYouTubeParser:
         assert "youtube_transcript_api" in import_calls
 
     @patch("builtins.__import__")
+    def test_youtube_parse_with_transcript_api_v1(self, mock_import):
+        """Test parsing with youtube-transcript-api >= 1.0 (fetch, no get_transcript)"""
+
+        class FakeSnippet:
+            def __init__(self, text):
+                self.text = text
+
+        class FakeFetchedTranscript:
+            def __iter__(self):
+                return iter(
+                    [
+                        FakeSnippet("Hello everyone"),
+                        FakeSnippet("Welcome to this video"),
+                    ]
+                )
+
+        class FakeTranscriptApi:
+            # Mirrors youtube-transcript-api >= 1.0: no `get_transcript`
+            def fetch(self, video_id, *args, **kwargs):
+                assert video_id == "test_video_id"
+                return FakeFetchedTranscript()
+
+        mock_transcript_api = MagicMock()
+        mock_transcript_api.YouTubeTranscriptApi = FakeTranscriptApi
+
+        def mock_import_side_effect(name, *args, **kwargs):
+            if name == "pytubefix":
+                mock_pytubefix = MagicMock()
+                mock_yt = MagicMock()
+                mock_yt.video_id = "test_video_id"
+                mock_yt.title = "Test Video Title"
+                mock_yt.author = "Test Author"
+                mock_yt.length = 120
+                mock_pytubefix.YouTube.return_value = mock_yt
+                return mock_pytubefix
+            elif name == "youtube_transcript_api":
+                return mock_transcript_api
+            return MagicMock()
+
+        mock_import.side_effect = mock_import_side_effect
+
+        parser = YouTubeParser()
+        result = parser.parse("https://www.youtube.com/watch?v=test_video_id")
+
+        assert "Title: Test Video Title" in result
+        assert "Hello everyone" in result
+        assert "Welcome to this video" in result
+
+    @patch("builtins.__import__")
     def test_youtube_parse_import_error_pytube(self, mock_import):
         """Test ImportError when YouTube module is not available"""
 

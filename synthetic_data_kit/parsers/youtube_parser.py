@@ -33,13 +33,15 @@ class YouTubeParser:
         yt = YouTube(url)
         video_id = yt.video_id
         
-        # Get transcript
-        transcript = YouTubeTranscriptApi.get_transcript(video_id)
-        
-        # Combine transcript segments
-        combined_text = []
-        for segment in transcript:
-            combined_text.append(segment['text'])
+        # Get transcript. youtube-transcript-api 1.0 removed the
+        # `get_transcript` helper in favour of an instance `fetch` method that
+        # yields snippet objects instead of dicts, so support both versions.
+        if hasattr(YouTubeTranscriptApi, "get_transcript"):
+            segments = YouTubeTranscriptApi.get_transcript(video_id)
+            combined_text = [segment["text"] for segment in segments]
+        else:
+            segments = YouTubeTranscriptApi().fetch(video_id)
+            combined_text = [segment.text for segment in segments]
         
         # Add video metadata
         metadata = (
