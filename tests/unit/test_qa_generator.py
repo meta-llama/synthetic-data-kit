@@ -177,3 +177,41 @@ def test_process_document(patch_config):
     assert "qa_pairs" in result
     assert result["summary"] == "This is a summary of the document."
     assert len(result["qa_pairs"]) == 2
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("empty_text", ["", "   ", "\n\n\t\n"])
+def test_generate_qa_pairs_empty_document(patch_config, empty_text):
+    """Test that generate_qa_pairs handles empty/whitespace documents without ZeroDivisionError."""
+    mock_client = MagicMock()
+    generator = QAGenerator(client=mock_client)
+
+    qa_pairs = generator.generate_qa_pairs(
+        document_text=empty_text,
+        summary="",
+        num_pairs=25,
+    )
+
+    assert qa_pairs == []
+    assert not mock_client.batch_completion.called
+
+
+@pytest.mark.unit
+def test_cot_and_multimodal_empty_document_no_zero_division(patch_config):
+    """Test that CoT chunking and Multimodal QA handle empty documents without ZeroDivisionError."""
+    from synthetic_data_kit.generators.cot_generator import COTGenerator
+    from synthetic_data_kit.generators.multimodal_qa_generator import MultimodalQAGenerator
+
+    mock_client = MagicMock()
+    mock_client.config = {
+        "generation": {"chunk_size": 4000, "overlap": 200, "batch_size": 32},
+        "prompts": {"cot_generation": "{num_examples} {text}"},
+    }
+    cot_gen = COTGenerator(client=mock_client)
+    assert cot_gen._generate_with_chunking("", num_examples=10) == []
+    assert cot_gen._generate_with_chunking("   \n\n  ", num_examples=10) == []
+
+    mm_gen = MultimodalQAGenerator(client=mock_client)
+    assert mm_gen.generate_qa_pairs(documents=[{"text": ""}], num_pairs=10) == []
+    assert mm_gen.generate_qa_pairs(documents=[], num_pairs=10) == []
+    assert not mock_client.batch_completion.called
