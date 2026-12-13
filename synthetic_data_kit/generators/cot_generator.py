@@ -133,6 +133,11 @@ class COTGenerator:
             print(f"Using batch size of {batch_size}")
         
         all_examples = []
+        if not chunks or not document_text.strip():
+            if verbose:
+                print("Document text is empty or produced no chunks. Skipping CoT generation.")
+            return all_examples
+
         examples_per_chunk = max(1, round(num_examples / len(chunks)))
         
         # Get CoT generation prompt template

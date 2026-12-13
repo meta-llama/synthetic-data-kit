@@ -30,6 +30,8 @@ class MultimodalQAGenerator:
         overlap = self.generation_config.get("overlap", 200)
         chunks = split_into_chunks(all_text, chunk_size=chunk_size, overlap=overlap)
         print(f"Document split into {len(chunks)} chunks")
+        if not chunks or not all_text.strip():
+            return []
         # Distribute num_pairs across chunks
         pairs_per_chunk = max(1, math.ceil(num_pairs / len(chunks)))
         # Prepare all message batches

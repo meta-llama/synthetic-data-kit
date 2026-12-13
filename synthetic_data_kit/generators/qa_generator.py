@@ -107,6 +107,11 @@ class QAGenerator:
             print(f"Using batch size of {batch_size}")
         
         all_qa_pairs = []
+        if not chunks or not document_text.strip():
+            if verbose:
+                print("Document text is empty or produced no chunks. Skipping QA pair generation.")
+            return all_qa_pairs
+
         pairs_per_chunk = max(1, round(num_pairs / len(chunks)))
         
         # Get QA generation prompt template
