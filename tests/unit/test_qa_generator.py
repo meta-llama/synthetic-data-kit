@@ -86,6 +86,23 @@ def test_generate_qa_pairs(patch_config):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("document_text", ["", "   \n\t  "])
+def test_generate_qa_pairs_empty_document(patch_config, document_text):
+    """Empty documents return no pairs instead of dividing by zero chunks."""
+    mock_client = MagicMock()
+    generator = QAGenerator(client=mock_client)
+
+    qa_pairs = generator.generate_qa_pairs(
+        document_text=document_text,
+        summary="",
+        num_pairs=2,
+    )
+
+    assert qa_pairs == []
+    mock_client.batch_completion.assert_not_called()
+
+
+@pytest.mark.unit
 def test_rate_qa_pairs(patch_config):
     """Test rating QA pairs."""
     # Create mock LLM client
