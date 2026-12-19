@@ -100,7 +100,12 @@ class QAGenerator:
             chunk_size=chunk_size, 
             overlap=overlap
         )
-        
+
+        if not chunks or not document_text.strip():
+            if verbose:
+                print("Document is empty; no QA pairs to generate.")
+            return []
+
         if verbose:
             print(f"Generating QA pairs...")
             print(f"Document split into {len(chunks)} chunks")
